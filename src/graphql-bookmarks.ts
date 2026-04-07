@@ -340,11 +340,39 @@ export function parseBookmarksResponse(json: any, now?: string): PageResult {
   return { records, nextCursor };
 }
 
+/** Turns undici/node "fetch failed" into a message that includes syscall/code when present. */
+function formatNetworkFetchError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const parts: string[] = [err.message];
+  const c = err.cause;
+  if (c instanceof Error) {
+    parts.push(c.message);
+    const code = (c as NodeJS.ErrnoException).code;
+    if (typeof code === 'string') parts.push(`(${code})`);
+  } else if (c != null && typeof c === 'object' && 'code' in c) {
+    parts.push(String((c as { code?: string }).code ?? c));
+  } else if (c != null) {
+    parts.push(String(c));
+  }
+  return parts.filter(Boolean).join(' \u2014 ');
+}
+
 async function fetchPageWithRetry(csrfToken: string, cursor?: string, cookieHeader?: string): Promise<PageResult> {
   let lastError: Error | undefined;
 
   for (let attempt = 0; attempt < 4; attempt++) {
-    const response = await fetch(buildUrl(cursor), { headers: buildHeaders(csrfToken, cookieHeader) });
+    let response: Response;
+    try {
+      response = await fetch(buildUrl(cursor), { headers: buildHeaders(csrfToken, cookieHeader) });
+    } catch (e) {
+      const detail = formatNetworkFetchError(e);
+      lastError = new Error(
+        `Bookmarks request failed before a response (attempt ${attempt + 1}/4): ${detail}\n` +
+          'Check network/DNS/VPN/firewall, or try again from a connection that can reach x.com.'
+      );
+      await new Promise((r) => setTimeout(r, 5000 * (attempt + 1)));
+      continue;
+    }
 
     if (response.status === 429) {
       const waitSec = Math.min(15 * Math.pow(2, attempt), 120);
