@@ -25,3 +25,15 @@ coverage/
 # IDE (uncomment if your team commits shared VS Code settings)
 # .vscode/
 .idea/
+
+# agent-config gitignore gate
+graphify-out/
+.claude-mem/
+__pycache__/
+*.pyc
+temp_args.json
+ERROR.md
+%SystemDrive%/
+%USERPROFILE%/
+Thumbs.db
+.project-memory-backups/
